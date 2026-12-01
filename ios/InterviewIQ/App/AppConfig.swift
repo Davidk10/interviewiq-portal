@@ -2,8 +2,8 @@ import Foundation
 
 enum AppConfig {
     static let supabaseURL = URL(string: "https://vadpkpvbtybsfsygarup.supabase.co")!
-    // Public anon key (same as the web portal). Row Level Security protects the data.
-    static let supabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZhZHBrcHZidHlic2ZzeWdhcnVwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY0NjAxMTYsImV4cCI6MjA5MjAzNjExNn0.7N5wP9z1HvzqajVq6iJre3pMvHiubi0YXkUK-ik9VTA"
+    // Publishable key (same as the web portal). Public by design; Row Level Security protects the data.
+    static let supabaseAnonKey = "sb_publishable_wbT3JA6f-U7PUkCm1uRJxg_RmaGRiD1"
 
     /// Must match Supabase → Authentication → Sign In / Providers → Email → "Email OTP Length".
     static let signInCodeLength = 8

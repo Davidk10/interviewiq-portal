@@ -14,6 +14,7 @@ struct Job: Decodable, Identifiable, Hashable {
     let salaryMin: Double?
     let salaryMax: Double?
     let salaryPeriod: String?
+    let salaryIsEstimate: Bool?
     let sourceURL: String?
     let postedAt: Date?
     let company: Company?
@@ -29,6 +30,7 @@ struct Job: Decodable, Identifiable, Hashable {
         case salaryMin = "salary_min"
         case salaryMax = "salary_max"
         case salaryPeriod = "salary_period"
+        case salaryIsEstimate = "salary_is_estimate"
         case sourceURL = "source_url"
         case postedAt = "posted_at"
         case company = "companies"
@@ -37,7 +39,7 @@ struct Job: Decodable, Identifiable, Hashable {
     /// Columns to select, including the company name through the `company_id` foreign key.
     static let columns = """
         id, title, slug, description, category, employment_type, city, state, is_remote,
-        salary_min, salary_max, salary_period, source_url, posted_at, companies:company_id(name)
+        salary_min, salary_max, salary_period, salary_is_estimate, source_url, posted_at, companies:company_id(name)
         """
 
     static let categories: [(value: String, label: String)] = [
@@ -61,21 +63,56 @@ struct Job: Decodable, Identifiable, Hashable {
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
+    /// Pay as shown on cards: one number when low and high match, hourly pay in dollars and cents,
+    /// and "Est." in front of figures the source estimated rather than the employer stated.
     var salaryText: String? {
-        guard salaryMin != nil || salaryMax != nil else { return nil }
+        guard let first = salaryMin ?? salaryMax, let second = salaryMax ?? salaryMin else { return nil }
+        let low = min(first, second), high = max(first, second)
+        let period = salaryPeriod?.lowercased()
+        let hourly = period == "hour" || period == "hourly"
+        let estimate = salaryIsEstimate == true
+
         func money(_ value: Double) -> String {
-            value >= 1000
-                ? "$" + (value / 1000).formatted(.number.precision(.fractionLength(0...1))) + "k"
-                : value.formatted(.currency(code: "USD").precision(.fractionLength(0...2)))
+            if hourly {
+                let digits = value.rounded() == value ? 0 : 2
+                return "$" + value.formatted(.number.precision(.fractionLength(digits)))
+            }
+            guard value >= 1000 else {
+                return value.formatted(.currency(code: "USD").precision(.fractionLength(0...2)))
+            }
+            // Estimates are rounded to the nearest thousand; stated pay keeps one decimal.
+            let digits = estimate ? 0...0 : 0...1
+            return "$" + (value / 1000).formatted(.number.precision(.fractionLength(digits))) + "k"
         }
-        let range = [salaryMin, salaryMax].compactMap { $0 }.map(money).joined(separator: "–")
-        let period: String = switch salaryPeriod?.lowercased() {
+
+        let range = abs(high - low) < 0.005 ? money(low) : money(low) + "–" + money(high)
+        let suffix: String = switch period {
         case "hour", "hourly": "/hr"
-        case "year", "yearly", "annual": "/yr"
         case "month", "monthly": "/mo"
-        default: ""
+        default: "/yr"
         }
-        return range + period
+        return (estimate ? "Est. " : "") + range + suffix
+    }
+
+    /// Clean text for the job screen: tidy line breaks, and stop at the last whole sentence when the
+    /// source only supplied a cut-off teaser (the job feed gives about 500 characters).
+    var descriptionPreview: String? {
+        guard var text = description?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        text = text.replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "\\n{3,}", with: "\n\n", options: .regularExpression)
+        if isDescriptionPartial,
+           let cut = text.lastIndex(where: { ".!?".contains($0) }),
+           text.distance(from: text.startIndex, to: cut) > text.count / 2 {
+            text = String(text[...cut])
+        }
+        return text
+    }
+
+    /// True when the text looks like a cut-off teaser rather than the whole listing.
+    var isDescriptionPartial: Bool {
+        guard let description else { return false }
+        let trimmed = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.count >= 400 && trimmed.count <= 520 && !".!?".contains(trimmed.last ?? ".")
     }
 
     /// Public posting page: the original source if there is one, otherwise the KES job board page.

@@ -37,22 +37,31 @@ struct JobDetailView: View {
                 }
                 .buttonStyle(.primary)
 
-                if let url = job.postingURL {
-                    Link(destination: url) {
-                        Label("View Full Posting", systemImage: "arrow.up.right.square")
-                    }
-                    .buttonStyle(SecondaryButtonStyle())
-                }
-
-                if let description = job.description, !description.isEmpty {
+                if let description = job.descriptionPreview {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("About the role").font(.headline)
                         Text(JobLinkReader.clean(description))
                             .font(.subheadline)
                             .foregroundStyle(Color(hex: 0xD1D5DB))
                             .textSelection(.enabled)
+                        if job.isDescriptionPartial {
+                            Text("This is a preview. The full listing is on the employer's site.")
+                                .font(.footnote)
+                                .foregroundStyle(Theme.textMuted)
+                        }
+                        if let url = job.postingURL {
+                            Link(destination: url) {
+                                Label(job.isDescriptionPartial ? "Read the Full Posting" : "View Posting", systemImage: "arrow.up.right.square")
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
+                        }
                     }
                     .card()
+                } else if let url = job.postingURL {
+                    Link(destination: url) {
+                        Label("View Full Posting", systemImage: "arrow.up.right.square")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
                 }
             }
             .padding()

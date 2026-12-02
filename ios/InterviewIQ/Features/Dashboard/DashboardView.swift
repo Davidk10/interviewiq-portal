@@ -31,14 +31,16 @@ struct DashboardView: View {
             .refreshable { await model.refresh() }
             .screenBackground()
             .navigationTitle("Dashboard")
-            .toolbar { ToolbarItem(placement: .topBarLeading) { BrandMark(size: 15) } }
             .navigationDestination(for: Interview.self) { ReportView(interview: $0) }
         }
     }
 
     private var greeting: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Welcome back, \(model.displayName)")
+            BrandMark(size: 17)
+                .fixedSize()
+                .padding(.bottom, 6)
+            Text(model.displayName.isEmpty ? "Welcome to InterviewIQ" : "Welcome back, \(model.displayName)")
                 .font(.title3.bold())
             Text(subtitle)
                 .font(.subheadline)

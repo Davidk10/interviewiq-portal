@@ -40,6 +40,7 @@ struct MainTabView: View {
 
     @Environment(AppModel.self) private var model
     @State private var selection: Tab = .dashboard
+    @State private var nameDeferred = false
 
     var body: some View {
         TabView(selection: $selection) {
@@ -57,6 +58,10 @@ struct MainTabView: View {
                 .tag(Tab.account)
         }
         .sensoryFeedback(.selection, trigger: selection)
+        .sheet(isPresented: Binding(get: { model.needsName && !nameDeferred && model.bookingRequest == nil },
+                                    set: { if !$0 { nameDeferred = true } })) {
+            NameSheet().environment(model)
+        }
         .sheet(item: Bindable(model).bookingRequest) { request in
             BookInterviewView(initialDraft: request.draft)
                 .environment(model)

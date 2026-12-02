@@ -15,6 +15,7 @@ final class AppModel {
     private(set) var authState: AuthState = .loading
     private(set) var profile: UserProfile?
     private(set) var interviews: [Interview] = []
+    private(set) var fitChecks: [FitCheck] = []
     private(set) var isRefreshing = false
     var loadError: String?
     /// Set to show the booking screen from anywhere in the app.
@@ -27,10 +28,21 @@ final class AppModel {
         return ""
     }
 
-    var displayName: String {
-        if let first = profile?.firstName, !first.isEmpty { return first }
-        return email.split(separator: "@").first.map(String.init) ?? ""
+    var userID: UUID? {
+        if case let .signedIn(id, _) = authState { return id }
+        return nil
     }
+
+    /// The member's first name, or empty when we haven't asked yet. Never the email prefix.
+    var displayName: String {
+        profile?.firstName?.trimmingCharacters(in: .whitespaces) ?? ""
+    }
+
+    /// True once the profile has loaded and it has no first name.
+    var needsName: Bool { profile != nil && displayName.isEmpty }
+
+    /// Résumé scores that count against the free limit.
+    var freeScoresUsed: Int { fitChecks.filter(\.isReady).count }
 
     func start() {
         guard authTask == nil else { return }
@@ -47,6 +59,7 @@ final class AppModel {
                     self.authState = .signedOut
                     self.profile = nil
                     self.interviews = []
+                    self.fitChecks = []
                 }
             }
         }
@@ -62,6 +75,8 @@ final class AppModel {
             self.profile = try await profile
             self.interviews = try await interviews
             loadError = nil
+            // Fit scores are secondary: a failure here must not hide the rest of the app.
+            if let checks = try? await FitService.recent(userID: userID) { self.fitChecks = checks }
         } catch {
             loadError = "Couldn't load your interviews. Pull down to try again."
         }
@@ -69,6 +84,27 @@ final class AppModel {
 
     func startBooking(with draft: JobDraft? = nil) {
         bookingRequest = BookingRequest(draft: draft)
+    }
+
+    // MARK: Profile
+
+    private struct NameParams: Encodable {
+        let p_first_name: String
+        let p_last_name: String?
+    }
+
+    func saveName(first: String, last: String) async throws {
+        let first = first.trimmingCharacters(in: .whitespacesAndNewlines)
+        let last = last.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !first.isEmpty else { return }
+        try await supabase.rpc("update_own_profile", params: NameParams(p_first_name: first, p_last_name: last.isEmpty ? nil : last)).execute()
+        await refresh()
+    }
+
+    /// Permanently deletes the account and its data through the same server function as the web portal.
+    func deleteAccount() async throws {
+        try await supabase.functions.invoke("delete-account", options: FunctionInvokeOptions(method: .post))
+        await signOut()
     }
 
     // MARK: Auth

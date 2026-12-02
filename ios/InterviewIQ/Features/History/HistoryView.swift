@@ -9,8 +9,9 @@ struct HistoryView: View {
                 LazyVStack(spacing: 10) {
                     if model.interviews.isEmpty {
                         EmptyStateView(symbol: "tray",
-                                       title: "No interviews on record yet",
-                                       message: "Completed interviews and their reports will be listed here.")
+                                       title: "No interviews yet",
+                                       message: "Practice with an AI interviewer and your scored report will show up here.",
+                                       actionTitle: "Book an Interview") { model.startBooking() }
                     }
                     ForEach(model.interviews) { interview in
                         NavigationLink(value: interview) { HistoryRow(interview: interview) }

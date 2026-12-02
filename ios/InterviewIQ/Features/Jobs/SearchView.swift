@@ -20,6 +20,7 @@ struct SearchView: View {
 struct JobDetailView: View {
     @Environment(AppModel.self) private var model
     let job: Job
+    @State private var showFit = false
 
     var body: some View {
         ScrollView {
@@ -31,11 +32,18 @@ struct JobDetailView: View {
                 }
 
                 Button {
+                    showFit = true
+                } label: {
+                    Label("Check My Résumé Fit", systemImage: "doc.text.magnifyingglass")
+                }
+                .buttonStyle(.primary)
+
+                Button {
                     model.startBooking(with: JobDraft(job: job))
                 } label: {
                     Label("Practice an Interview for This Job", systemImage: "phone.fill")
                 }
-                .buttonStyle(.primary)
+                .buttonStyle(SecondaryButtonStyle())
 
                 if let description = job.descriptionPreview {
                     VStack(alignment: .leading, spacing: 10) {
@@ -68,6 +76,9 @@ struct JobDetailView: View {
         }
         .screenBackground()
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showFit) {
+            NavigationStack { FitScoreView(job: job) }.environment(model)
+        }
     }
 }
 

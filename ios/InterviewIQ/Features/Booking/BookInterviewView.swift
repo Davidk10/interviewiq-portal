@@ -82,7 +82,7 @@ struct BookInterviewView: View {
 
                 switch source {
                 case .board: boardSection
-                case .details: detailsSection
+                case .details: detailsSection(editableDescription: true)
                 case .link: linkSection
                 }
 
@@ -131,6 +131,7 @@ struct BookInterviewView: View {
         if let job = selectedJob {
             VStack(alignment: .leading, spacing: 12) {
                 JobRow(job: job)
+                ExpandableDescription(text: draft.description)
                 Button("Choose a different job") {
                     selectedJob = nil
                     draft = JobDraft()
@@ -148,7 +149,7 @@ struct BookInterviewView: View {
 
     // Enter Details
 
-    private var detailsSection: some View {
+    private func detailsSection(editableDescription: Bool) -> some View {
         VStack(spacing: 12) {
             LabeledField(title: "Job title", isRequired: true) {
                 TextField("e.g. Forklift Operator", text: $draft.title)
@@ -158,9 +159,14 @@ struct BookInterviewView: View {
                 TextField("Optional", text: $draft.company)
                     .textInputAutocapitalization(.words)
             }
-            LabeledField(title: "Job description") {
-                TextField("Paste the description or key requirements (optional)", text: $draft.description, axis: .vertical)
-                    .lineLimit(4...10)
+            if editableDescription {
+                LabeledField(title: "Job description") {
+                    // No upper line limit: the box grows, so the page scrolls instead of the box.
+                    TextField("Paste the description or key requirements (optional)", text: $draft.description, axis: .vertical)
+                        .lineLimit(3...)
+                }
+            } else {
+                ExpandableDescription(text: draft.description)
             }
         }
     }
@@ -200,7 +206,7 @@ struct BookInterviewView: View {
                     .disabled(JobLinkReader.normalizedURL(linkText) == nil)
             }
             if !draft.link.isEmpty || linkMessage != nil {
-                detailsSection
+                detailsSection(editableDescription: false)
             }
         }
     }
@@ -230,13 +236,13 @@ struct BookInterviewView: View {
 
     private var phoneField: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField("(555) 123-4567", text: $phone)
+            TextField("Mobile number", text: $phone)
                 .keyboardType(.phonePad)
                 .textContentType(.telephoneNumber)
                 .fieldStyle()
             Text(phone.isEmpty || normalizedPhone != nil
                  ? "Our AI interviewer will call this number."
-                 : "Enter a 10-digit US number, or include the country code (e.g. +44…).")
+                 : "US numbers: 10 digits. Anywhere else, start with + and your country code (e.g. +44…).")
                 .font(.caption)
                 .foregroundStyle(phone.isEmpty || normalizedPhone != nil ? Theme.textMuted : Theme.warning)
         }
@@ -246,14 +252,10 @@ struct BookInterviewView: View {
 
     // Actions
 
-    private var canSubmit: Bool {
-        draft.isComplete && normalizedPhone != nil && !isBooking && model.profile?.canBookInterviews != false
-    }
-
     private var actions: some View {
         VStack(spacing: 12) {
             Button {
-                book(at: nil)
+                if let message = missingMessage { errorMessage = message } else { errorMessage = nil; book(at: nil) }
             } label: {
                 if isBooking && !showScheduler {
                     ProgressView().tint(.white)
@@ -264,14 +266,22 @@ struct BookInterviewView: View {
             .buttonStyle(.primary)
 
             Button {
-                showScheduler = true
+                if let message = missingMessage { errorMessage = message } else { errorMessage = nil; showScheduler = true }
             } label: {
                 Label("Schedule for Later", systemImage: "calendar")
             }
             .buttonStyle(SecondaryButtonStyle())
         }
-        .disabled(!canSubmit)
+        .disabled(isBooking)
         .padding(.top, 4)
+    }
+
+    /// Says what is missing instead of greying the buttons out. Nil means ready to book.
+    private var missingMessage: String? {
+        if !draft.isComplete { return "Choose a job first (step 1)." }
+        if normalizedPhone == nil { return "Enter the phone number we should call (step 2)." }
+        if model.profile?.canBookInterviews == false { return "Booking mock interviews needs an active Unlimited Monthly membership." }
+        return nil
     }
 
     private var scheduler: some View {
@@ -357,6 +367,32 @@ struct BookInterviewView: View {
 }
 
 // MARK: - Small shared pieces
+
+/// A pasted or fetched job description, shown as plain read-only text that can be expanded.
+struct ExpandableDescription: View {
+    let text: String
+    @State private var expanded = false
+
+    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        if !trimmed.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Job description").font(.footnote.weight(.medium)).foregroundStyle(Theme.textSecondary)
+                Text(trimmed)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(expanded ? nil : 4)
+                if trimmed.count > 200 {
+                    Button(expanded ? "Show less" : "Show more") { withAnimation(.snappy) { expanded.toggle() } }
+                        .font(.footnote.weight(.semibold))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card(padding: 14)
+        }
+    }
+}
 
 struct LabeledField<Content: View>: View {
     let title: String

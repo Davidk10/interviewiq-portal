@@ -83,7 +83,7 @@ struct ReportView: View {
                 Image(systemName: "lock.fill").font(.title).foregroundStyle(Theme.purple)
                 Text("Transcripts are for members")
                     .font(.headline)
-                Text("Unlimited Monthly members can read the full conversation from every interview.")
+                Text("Monthly members can read the full conversation from every interview.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.textMuted)
                     .multilineTextAlignment(.center)

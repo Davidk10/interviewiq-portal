@@ -114,9 +114,9 @@ struct AccountView: View {
     }
 
     private var planDetail: String {
-        if isMember { return "Unlimited résumé scores and mock interviews, full transcripts." }
+        if isMember { return "Unlimited résumé scores, practice calls (30 minutes a day), phone interviews and full transcripts." }
         let used = min(model.freeScoresUsed, FitService.freeScoreLimit)
-        return "\(used) of \(FitService.freeScoreLimit) free résumé scores used. Mock interviews need a membership."
+        return "\(used) of \(FitService.freeScoreLimit) free résumé scores used. Phone interviews need a membership. Your first practice call in the web portal is free."
     }
 
     private func deleteAccount() async {

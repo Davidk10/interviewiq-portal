@@ -15,8 +15,8 @@ enum Theme {
 
     static let textPrimary = Color.white
     static let textSecondary = Color(hex: 0x9CA3AF)
-    static let textMuted = Color(hex: 0x6B7280)
-    static let textFaint = Color(hex: 0x4B5563)
+    static let textMuted = Color(hex: 0x949CAB)
+    static let textFaint = Color(hex: 0x8B93A3)
 
     static let success = Color(hex: 0x10B981)
     static let warning = Color(hex: 0xF59E0B)

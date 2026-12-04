@@ -32,7 +32,7 @@ struct UserProfile: Decodable, Equatable {
 
     var planLabel: String {
         switch accountType {
-        case "monthly": "Unlimited Monthly"
+        case "monthly": "Monthly Membership"
         case "recruiter": "Recruiter"
         default: "Free"
         }

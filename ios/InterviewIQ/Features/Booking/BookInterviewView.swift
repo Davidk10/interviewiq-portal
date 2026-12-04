@@ -116,7 +116,7 @@ struct BookInterviewView: View {
 
     private var membershipNotice: some View {
         Label {
-            Text("Booking mock interviews needs an active Unlimited Monthly membership.")
+            Text("Booking mock interviews needs an active Monthly Membership.")
         } icon: {
             Image(systemName: "lock.fill")
         }
@@ -280,7 +280,7 @@ struct BookInterviewView: View {
     private var missingMessage: String? {
         if !draft.isComplete { return "Choose a job first (step 1)." }
         if normalizedPhone == nil { return "Enter the phone number we should call (step 2)." }
-        if model.profile?.canBookInterviews == false { return "Booking mock interviews needs an active Unlimited Monthly membership." }
+        if model.profile?.canBookInterviews == false { return "Booking mock interviews needs an active Monthly Membership." }
         return nil
     }
 

@@ -108,7 +108,7 @@ struct FitScoreView: View {
     private var limitCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("You've used your 2 free scores", systemImage: "lock.fill").font(.headline).foregroundStyle(Theme.warning)
-            Text("Unlimited Monthly members get unlimited résumé scores and mock interviews.")
+            Text("Monthly members get unlimited résumé scores and daily practice interviews.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)
             Link(destination: FitService.membershipURL) {

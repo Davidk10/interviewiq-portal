@@ -16,12 +16,16 @@ final class AppModel {
     private(set) var profile: UserProfile?
     private(set) var interviews: [Interview] = []
     private(set) var fitChecks: [FitCheck] = []
+    /// Nil until loaded; the server enforces the limit either way.
+    private(set) var freeCalls: FreeCallAllowance?
     private(set) var isRefreshing = false
     var loadError: String?
     /// Set to show the booking screen from anywhere in the app.
     var bookingRequest: BookingRequest?
 
     private var authTask: Task<Void, Never>?
+    /// Name typed on the sign-up form, saved to the profile once the new account is signed in.
+    private var pendingName: (email: String, first: String, last: String)?
 
     var email: String {
         if case let .signedIn(_, email) = authState { return email }
@@ -54,12 +58,16 @@ final class AppModel {
                     let previous = self.authState
                     self.authState = .signedIn(userID: session.user.id, email: session.user.email ?? "")
                     // Load data on sign-in or account switch, not on every token refresh.
-                    if previous != self.authState { await self.refresh() }
+                    if previous != self.authState {
+                        self.freeCalls = nil
+                        await self.refresh()
+                    }
                 } else {
                     self.authState = .signedOut
                     self.profile = nil
                     self.interviews = []
                     self.fitChecks = []
+                    self.freeCalls = nil
                 }
             }
         }
@@ -72,14 +80,19 @@ final class AppModel {
         do {
             async let profile = InterviewRepository.profile(userID: userID)
             async let interviews = InterviewRepository.interviews(userID: userID)
-            self.profile = try await profile
+            self.profile = await applyingPendingName(to: try await profile, userID: userID)
             self.interviews = try await interviews
             loadError = nil
             // Fit scores are secondary: a failure here must not hide the rest of the app.
             if let checks = try? await FitService.recent(userID: userID) { self.fitChecks = checks }
+            await refreshFreeCalls()
         } catch {
             loadError = "Couldn't load your interviews. Pull down to try again."
         }
+    }
+
+    func refreshFreeCalls() async {
+        if let calls = try? await BookingService.freeCallAllowance() { freeCalls = calls }
     }
 
     func startBooking(with draft: JobDraft? = nil) {
@@ -110,7 +123,30 @@ final class AppModel {
     // MARK: Auth
 
     func sendCode(to email: String) async throws {
+        pendingName = nil
         try await supabase.auth.signInWithOTP(email: email)
+    }
+
+    /// Creates the account (or signs in, if the email already has one) and emails a code.
+    func sendSignUpCode(to email: String, firstName: String, lastName: String) async throws {
+        let first = firstName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let last = lastName.trimmingCharacters(in: .whitespacesAndNewlines)
+        try await supabase.auth.signInWithOTP(
+            email: email,
+            shouldCreateUser: true,
+            data: ["first_name": .string(first), "last_name": .string(last)]
+        )
+        pendingName = (email.lowercased(), first, last)
+    }
+
+    private func applyingPendingName(to loaded: UserProfile?, userID: UUID) async -> UserProfile? {
+        guard let pending = pendingName, let loaded, loaded.email.lowercased() == pending.email else { return loaded }
+        pendingName = nil
+        // Never overwrite a name the account already has.
+        guard (loaded.firstName ?? "").isEmpty else { return loaded }
+        let params = NameParams(p_first_name: pending.first, p_last_name: pending.last.isEmpty ? nil : pending.last)
+        guard (try? await supabase.rpc("update_own_profile", params: params).execute()) != nil else { return loaded }
+        return (try? await InterviewRepository.profile(userID: userID)) ?? loaded
     }
 
     func verify(email: String, code: String) async throws {
@@ -123,6 +159,7 @@ final class AppModel {
     }
 
     func signOut() async {
+        ReminderService.cancel()
         try? await supabase.auth.signOut()
     }
 }

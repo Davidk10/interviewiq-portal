@@ -78,13 +78,10 @@ final class BookingTests: XCTestCase {
         }
         let member = try profile("monthly", "monthly", "active")
         XCTAssertTrue(member.isMember)
-        XCTAssertTrue(member.canBookInterviews)
         let pastDue = try profile("monthly", "monthly", "past_due")
         XCTAssertFalse(pastDue.isMember)
-        XCTAssertTrue(pastDue.canBookInterviews)
         let free = try profile("free", "single", "active")
         XCTAssertFalse(free.isMember)
-        XCTAssertFalse(free.canBookInterviews)
         XCTAssertEqual(free.planLabel, "Free")
     }
 }

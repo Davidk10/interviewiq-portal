@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct InterviewIQApp: App {
     @State private var model = AppModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -11,7 +12,18 @@ struct InterviewIQApp: App {
                 .preferredColorScheme(.dark)
                 .tint(Theme.cyan)
                 .onAppear { model.start() }
+                // Any use of the app restarts the two-day reminder countdown.
+                .onChange(of: scenePhase) { _, _ in updateReminder() }
+                .onChange(of: model.authState) { _, _ in updateReminder() }
                 .onOpenURL { url in Task { await model.handle(url: url) } }
+        }
+    }
+
+    private func updateReminder() {
+        switch model.authState {
+        case .signedIn: Task { await ReminderService.restartCountdown() }
+        case .signedOut: ReminderService.cancel()
+        case .loading: break
         }
     }
 }

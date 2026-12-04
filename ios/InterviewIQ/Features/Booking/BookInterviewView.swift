@@ -34,6 +34,9 @@ struct BookInterviewView: View {
     @State private var isBooking = false
     @State private var errorMessage: String?
     @State private var outcome: Outcome?
+    @State private var offer: FreeCallOffer?
+    /// Set when the pop-up is accepted; acted on once it has closed.
+    @State private var acceptedScheduling: Bool?
 
     init(initialDraft: JobDraft? = nil) {
         _draft = State(initialValue: initialDraft ?? JobDraft())
@@ -58,6 +61,12 @@ struct BookInterviewView: View {
                 }
             }
             .sheet(isPresented: $showScheduler) { scheduler }
+            .sheet(item: $offer, onDismiss: continueAfterOffer) { offer in
+                FreeCallsSheet(offer: offer,
+                               allowance: model.freeCalls,
+                               phone: normalizedPhone.map(PhoneNumber.display) ?? phone) { acceptedScheduling = $0 }
+            }
+            .task { await model.refreshFreeCalls() }
             .sensoryFeedback(.success, trigger: outcome)
             .onAppear {
                 if phone.isEmpty, let saved = model.profile?.phone {
@@ -72,7 +81,7 @@ struct BookInterviewView: View {
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                if model.profile?.canBookInterviews == false { membershipNotice }
+                if isFreeAccount { freePlanNotice }
 
                 stepHeader(1, "Choose the job")
                 Picker("Source", selection: $source) {
@@ -114,15 +123,23 @@ struct BookInterviewView: View {
         }
     }
 
-    private var membershipNotice: some View {
+    private var isFreeAccount: Bool { model.profile?.isMember == false }
+
+    private var freePlanNotice: some View {
         Label {
-            Text("Booking mock interviews needs an active Monthly Membership.")
+            Text(freePlanText)
         } icon: {
-            Image(systemName: "lock.fill")
+            Image(systemName: "gift.fill")
         }
         .font(.footnote)
-        .foregroundStyle(Theme.warning)
+        .foregroundStyle(model.freeCalls?.left == 0 ? Theme.warning : Theme.cyan)
         .card(padding: 14)
+    }
+
+    private var freePlanText: String {
+        guard let calls = model.freeCalls else { return "Free plan: 2 free practice calls, up to 5 minutes each." }
+        if calls.left == 0 { return "You've used your 2 free calls. A Monthly Membership lets you keep practising." }
+        return "Free plan: \(calls.left) of \(calls.limit) free practice calls left, up to 5 minutes each."
     }
 
     // Job Board
@@ -255,7 +272,7 @@ struct BookInterviewView: View {
     private var actions: some View {
         VStack(spacing: 12) {
             Button {
-                if let message = missingMessage { errorMessage = message } else { errorMessage = nil; book(at: nil) }
+                startBooking(scheduling: false)
             } label: {
                 if isBooking && !showScheduler {
                     ProgressView().tint(.white)
@@ -266,7 +283,7 @@ struct BookInterviewView: View {
             .buttonStyle(.primary)
 
             Button {
-                if let message = missingMessage { errorMessage = message } else { errorMessage = nil; showScheduler = true }
+                startBooking(scheduling: true)
             } label: {
                 Label("Schedule for Later", systemImage: "calendar")
             }
@@ -280,8 +297,40 @@ struct BookInterviewView: View {
     private var missingMessage: String? {
         if !draft.isComplete { return "Choose a job first (step 1)." }
         if normalizedPhone == nil { return "Enter the phone number we should call (step 2)." }
-        if model.profile?.canBookInterviews == false { return "Booking mock interviews needs an active Monthly Membership." }
+        if isFreeAccount, model.freeCalls?.left != 0, let number = normalizedPhone, !PhoneNumber.allowsFreeCall(number) {
+            return "Free calls work with US and Canada phone numbers only."
+        }
         return nil
+    }
+
+    /// Members go straight on; free accounts see the free-calls pop-up first.
+    private func startBooking(scheduling: Bool) {
+        if let message = missingMessage {
+            errorMessage = message
+            return
+        }
+        errorMessage = nil
+        if isFreeAccount {
+            offer = model.freeCalls?.left == 0 ? .usedUp : .join(scheduling: scheduling)
+        } else {
+            proceed(scheduling: scheduling)
+        }
+    }
+
+    private func continueAfterOffer() {
+        guard let scheduling = acceptedScheduling else { return }
+        acceptedScheduling = nil
+        proceed(scheduling: scheduling)
+    }
+
+    private func proceed(scheduling: Bool) {
+        if scheduling { showScheduler = true } else { book(at: nil) }
+    }
+
+    /// Free calls can be booked up to 14 days ahead; the margin covers time spent on this screen.
+    private var scheduleRange: ClosedRange<Date> {
+        let days: Double = isFreeAccount ? 14 : 365
+        return Date.now.addingTimeInterval(5 * 60)...Date.now.addingTimeInterval(days * 24 * 60 * 60 - 10 * 60)
     }
 
     private var scheduler: some View {
@@ -289,7 +338,7 @@ struct BookInterviewView: View {
             VStack(spacing: 20) {
                 DatePicker("Interview time",
                            selection: $scheduleDate,
-                           in: Date.now.addingTimeInterval(5 * 60)...,
+                           in: scheduleRange,
                            displayedComponents: [.date, .hourAndMinute])
                     .datePickerStyle(.graphical)
                 Text("We'll call \(normalizedPhone.map(PhoneNumber.display) ?? phone) at this time (\(TimeZone.current.localizedName(for: .standard, locale: .current) ?? TimeZone.current.identifier)).")
@@ -332,7 +381,13 @@ struct BookInterviewView: View {
                 await model.refresh()
             } catch {
                 showScheduler = false
-                errorMessage = "We couldn't book that interview. \(error.localizedDescription)"
+                errorMessage = BookingService.message(for: error)
+                if BookingService.isOutOfFreeCalls(error) {
+                    await model.refreshFreeCalls()
+                    // Let the scheduler finish closing before the pop-up opens.
+                    try? await Task.sleep(for: .milliseconds(600))
+                    offer = .usedUp
+                }
             }
         }
     }
@@ -354,6 +409,7 @@ struct BookInterviewView: View {
                 Text("Interview scheduled").font(.title2.bold())
                 Text("We'll call \(normalizedPhone.map(PhoneNumber.display) ?? phone) on \(date.formatted(date: .complete, time: .shortened)).")
             }
+            if isFreeAccount { Text("Free calls last up to 5 minutes.") }
             Text("Role: \(draft.title)\(draft.company.isEmpty ? "" : " at \(draft.company)")")
                 .foregroundStyle(Theme.textMuted)
             Spacer()

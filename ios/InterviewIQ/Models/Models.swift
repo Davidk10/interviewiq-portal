@@ -25,11 +25,6 @@ struct UserProfile: Decodable, Equatable {
     /// Same rule as the web portal's `isMonthlyMember()` / the `user_is_member` SQL function.
     var isMember: Bool { accountType == "monthly" && subscriptionStatus == "active" }
 
-    /// Same rule `book_monthly_interview` enforces on the server.
-    var canBookInterviews: Bool {
-        planType == "monthly" && ["active", "past_due"].contains(subscriptionStatus ?? "")
-    }
-
     var planLabel: String {
         switch accountType {
         case "monthly": "Monthly Membership"
@@ -37,6 +32,15 @@ struct UserProfile: Decodable, Equatable {
         default: "Free"
         }
     }
+}
+
+/// A free account's practice calls, shared between phone and web (`my_free_calls`).
+struct FreeCallAllowance: Decodable, Equatable {
+    let limit: Int
+    let used: Int
+    let member: Bool
+
+    var left: Int { max(limit - used, 0) }
 }
 
 struct InterviewScore: Decodable, Equatable, Identifiable {

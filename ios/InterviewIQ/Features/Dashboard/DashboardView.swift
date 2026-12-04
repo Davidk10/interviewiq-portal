@@ -3,6 +3,8 @@ import Charts
 
 struct DashboardView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("reminderPromptDismissed") private var reminderPromptDismissed = false
+    @State private var reminderUndecided = false
 
     var body: some View {
         NavigationStack {
@@ -10,6 +12,16 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: Theme.spacing) {
                     greeting
                     if let error = model.loadError { errorBanner(error) }
+                    if reminderUndecided && !reminderPromptDismissed {
+                        ReminderPromptCard(
+                            turnOn: {
+                                Task {
+                                    await ReminderService.requestPermission()
+                                    await checkReminderPermission()
+                                }
+                            },
+                            notNow: { reminderPromptDismissed = true })
+                    }
                     statsRow
                     if let latest = model.interviews.scored.first {
                         NavigationLink(value: latest) { latestReport(latest) }
@@ -29,10 +41,16 @@ struct DashboardView: View {
                 .padding(.bottom, 24)
             }
             .refreshable { await model.refresh() }
+            // Runs each time the dashboard appears, so a choice made in Account is picked up.
+            .task { await checkReminderPermission() }
             .screenBackground()
             .navigationTitle("Dashboard")
             .navigationDestination(for: Interview.self) { ReportView(interview: $0) }
         }
+    }
+
+    private func checkReminderPermission() async {
+        reminderUndecided = await ReminderService.authorizationStatus() == .notDetermined
     }
 
     private var greeting: some View {

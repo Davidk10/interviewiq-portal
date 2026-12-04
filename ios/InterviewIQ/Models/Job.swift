@@ -166,6 +166,18 @@ enum PhoneNumber {
         return nil
     }
 
+    /// Area codes in the +1 plan that free calls don't ring: Caribbean and premium numbers.
+    private static let noFreeCallAreaCodes: Set<String> = [
+        "242", "246", "264", "268", "284", "345", "441", "473", "649", "658", "664", "721", "758",
+        "767", "784", "809", "829", "849", "868", "869", "876", "900", "976",
+    ]
+
+    /// Whether a free call may ring this E.164 number. Mirrors `free_dialable_phone` in the database.
+    static func allowsFreeCall(_ e164: String) -> Bool {
+        guard e164.wholeMatch(of: /\+1[2-9][0-9]{2}[2-9][0-9]{6}/) != nil else { return false }
+        return !noFreeCallAreaCodes.contains(String(e164.dropFirst(2).prefix(3)))
+    }
+
     /// `+15551234567` → `(555) 123-4567`; other countries are shown as stored.
     static func display(_ e164: String) -> String {
         let digits = e164.filter(\.isNumber)

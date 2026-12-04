@@ -65,6 +65,20 @@ enum BookingService {
         try await supabase.rpc("book_monthly_interview", params: params).execute()
     }
 
+    static func freeCallAllowance() async throws -> FreeCallAllowance {
+        try await supabase.rpc("my_free_calls").execute().value
+    }
+
+    /// The server's marker for "no free calls left".
+    static func isOutOfFreeCalls(_ error: Error) -> Bool { "\(error)".contains("FREE_CALLS_USED") }
+
+    /// The database explains a refused booking in a full sentence; anything else gets a lead-in.
+    static func message(for error: Error) -> String {
+        if isOutOfFreeCalls(error) { return "You've used your 2 free calls." }
+        if let refusal = error as? PostgrestError { return refusal.message }
+        return "We couldn't book that interview. \(error.localizedDescription)"
+    }
+
     /// Saves the number the interviewer will call (`public.users.phone`).
     static func savePhone(_ e164: String) async throws {
         try await supabase.rpc("update_own_profile", params: ProfileParams(p_phone: e164)).execute()

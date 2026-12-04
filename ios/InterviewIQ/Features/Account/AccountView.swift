@@ -7,6 +7,9 @@ struct AccountView: View {
     @State private var isDeleting = false
     @State private var deleteError: String?
     @State private var showName = false
+    @State private var remindersOn = false
+    @State private var remindersBlocked = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -52,6 +55,17 @@ struct AccountView: View {
                 }
 
                 Section {
+                    Toggle(isOn: Binding(get: { remindersOn }, set: { value in Task { await setReminders(value) } })) {
+                        Label("Practice reminders", systemImage: "bell")
+                    }
+                    if remindersBlocked, let settings = URL(string: UIApplication.openSettingsURLString) {
+                        Link("Allow notifications in Settings", destination: settings)
+                    }
+                } footer: {
+                    Text("One reminder if you haven't opened the app for 2 days.")
+                }
+
+                Section {
                     Link(destination: AppConfig.supportURL) {
                         Label("Contact support", systemImage: "envelope")
                     }
@@ -86,7 +100,30 @@ struct AccountView: View {
                 Text(deleteError ?? "")
             }
             .sheet(isPresented: $showName) { NameSheet().environment(model) }
+            .task { await loadReminderState() }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await loadReminderState() } } }
         }
+    }
+
+    private func loadReminderState() async {
+        let status = await ReminderService.authorizationStatus()
+        remindersOn = status == .authorized && ReminderService.isEnabled
+        remindersBlocked = status == .denied
+    }
+
+    private func setReminders(_ on: Bool) async {
+        if on {
+            ReminderService.isEnabled = true
+            if await ReminderService.authorizationStatus() == .notDetermined {
+                await ReminderService.requestPermission()
+            } else {
+                await ReminderService.restartCountdown()
+            }
+        } else {
+            ReminderService.isEnabled = false
+            ReminderService.cancel()
+        }
+        await loadReminderState()
     }
 
     private var isMember: Bool { model.profile?.isMember == true }
@@ -116,7 +153,8 @@ struct AccountView: View {
     private var planDetail: String {
         if isMember { return "Unlimited résumé scores, practice calls (30 minutes a day), phone interviews and full transcripts." }
         let used = min(model.freeScoresUsed, FitService.freeScoreLimit)
-        return "\(used) of \(FitService.freeScoreLimit) free résumé scores used. Phone interviews need a membership. Your first practice call in the web portal is free."
+        let calls = model.freeCalls.map { "\($0.left) of \($0.limit) free practice calls left" } ?? "2 free practice calls"
+        return "\(used) of \(FitService.freeScoreLimit) free résumé scores used. \(calls): 5 minutes each, by phone or in the web portal."
     }
 
     private func deleteAccount() async {
